@@ -17,7 +17,6 @@ export interface Project {
   video: string;
   description?: string;
   aspectRatio: AspectRatio;
-  displayRotation?: 0 | 90 | -90 | 180;
   duration?: string;
   featured?: boolean;
   year?: string;
