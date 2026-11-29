@@ -19,4 +19,4 @@ pnpm test
 ## Updating Details & Adding More Projects
 
 - Personal info, startup links, tools (`DaVinci Resolve`, `CapCut`), and contact channels (`Email`, `Instagram`, `WhatsApp`, `Google Drive Archive`) live in [`src/data/siteConfig.ts`](src/data/siteConfig.ts).
-- Showcase projects live in [`src/data/projects.ts`](src/data/projects.ts), backed by web-optimized MP4s in `public/projects/videos/` and poster thumbnails in `public/projects/thumbnails/`.
+- Showcase projects live in [`src/data/projects.ts`](src/data/projects.ts), backed by video files in `public/showcase-video/` and poster thumbnails in `public/projects/thumbnails/`.

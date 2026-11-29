@@ -10,10 +10,11 @@ const TEST_PROJECTS: Project[] = [
     title: 'Monolith Film Cut',
     category: 'Commercial',
     thumbnail: '/projects/thumbnails/showcase-01.jpg',
-    video: '/projects/videos/showcase-01.mp4',
+    video: '/showcase-video/D1D9FA12-33F3-40D4-B30A-9155C79FEB08.mp4',
     description: 'Pacing and sound study.',
     aspectRatio: '16:9',
-    duration: '01:30',
+    displayRotation: -90,
+    duration: '00:45',
     featured: true,
     year: '2026',
   },
@@ -22,10 +23,10 @@ const TEST_PROJECTS: Project[] = [
     title: 'Vertical Rhythm Study',
     category: 'Short-Form',
     thumbnail: '/projects/thumbnails/showcase-05.jpg',
-    video: '/projects/videos/showcase-05.mp4',
+    video: '/showcase-video/IMG_2641.mov',
     description: '9:16 mobile narrative cut.',
     aspectRatio: '9:16',
-    duration: '00:45',
+    duration: '00:14',
     featured: false,
   },
   {
@@ -33,14 +34,14 @@ const TEST_PROJECTS: Project[] = [
     title: 'Essay Cut 03',
     category: 'YouTube',
     thumbnail: '/projects/thumbnails/showcase-02.jpg',
-    video: '/projects/videos/showcase-02.mp4',
+    video: '/showcase-video/IMG_0717.mov',
     aspectRatio: '16:9',
-    duration: '08:12',
+    duration: '01:16',
   },
 ];
 
 describe('Portfolio Application', () => {
-  it('renders Nikhil Ranjan profile, startup The Amraunik, DaVinci Resolve and CapCut wording, showcase videos, and no category filter bar or LinkedIn', () => {
+  it('renders Nikhil Ranjan profile, startup The Amraunik, DaVinci Resolve and CapCut wording, rotated & upright showcase videos, and no category filter bar or LinkedIn', () => {
     render(<App />);
 
     expect(screen.getByRole('banner')).toBeInTheDocument();
@@ -50,7 +51,6 @@ describe('Portfolio Application', () => {
       screen.getByText('8 YEARS OF CREATING, EDITING & REFINING STORIES.'),
     ).toBeInTheDocument();
 
-    // Startup, tools wording & contact details
     expect(screen.getAllByText('The Amraunik').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('DaVinci Resolve and CapCut')).toHaveLength(2);
     expect(screen.queryByText(/DAVINCI RESOLVE · CAPCUT/i)).not.toBeInTheDocument();
@@ -59,17 +59,31 @@ describe('Portfolio Application', () => {
     expect(screen.getByText('@clickwith_nik')).toBeInTheDocument();
     expect(screen.getByText('Google Drive Reel')).toBeInTheDocument();
 
-    // LinkedIn and category filter group must be absent
     expect(screen.queryByText(/linkedin/i)).not.toBeInTheDocument();
     expect(
       screen.queryByRole('group', { name: 'Filter projects by category' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /All Work/i })).not.toBeInTheDocument();
 
-    // Real showcase videos rendered
     expect(screen.getByText('HP World — Retail Launch Reel')).toBeInTheDocument();
     expect(screen.getByText('Slim Fly Gym — Brand Promo')).toBeInTheDocument();
     expect(screen.getByText('Ink Lore Tattoos — Studio Spotlight')).toBeInTheDocument();
+
+    const showcaseRegion = screen.getByRole('region', { name: 'Horizontal video showcase' });
+    const videos = showcaseRegion.querySelectorAll('video');
+    expect(videos).toHaveLength(5);
+    expect(videos[0].style.transform).toContain('rotate(-90deg)');
+    expect(videos[1].style.transform).toBe('');
+    expect(videos[4].style.transform).toContain('rotate(-90deg)');
+
+    const sources = Array.from(showcaseRegion.querySelectorAll('video source')).map((el) =>
+      el.getAttribute('src'),
+    );
+    expect(sources).toContain('/showcase-video/D1D9FA12-33F3-40D4-B30A-9155C79FEB08.mp4');
+    expect(sources).toContain('/showcase-video/IMG_0717.mov');
+    expect(sources).toContain('/showcase-video/IMG_0719.mov');
+    expect(sources).toContain('/showcase-video/IMG_2523.mov');
+    expect(sources).toContain('/showcase-video/IMG_2641.mov');
   });
 
   it('toggles the mobile navigation menu and closes with Escape', async () => {
@@ -112,7 +126,7 @@ describe('SelectedWork Horizontal Auto-Play & VideoPlayerModal', () => {
     expect(slideVideos[2].muted).toBe(false);
   });
 
-  it('opens modal, plays HTML5 video, preserves aspect ratios, controls playback/volume/seek/fullscreen, and cleans up on close', async () => {
+  it('opens modal, plays HTML5 MP4/MOV video, applies rotation and aspect ratios, controls playback/volume/seek/fullscreen, and cleans up on close', async () => {
     render(<SelectedWork items={TEST_PROJECTS} />);
 
     const playMock = vi.spyOn(HTMLMediaElement.prototype, 'play');
@@ -132,16 +146,24 @@ describe('SelectedWork Horizontal Auto-Play & VideoPlayerModal', () => {
 
     const videoEl = dialog.querySelector('video') as HTMLVideoElement;
     expect(videoEl).toBeTruthy();
-    expect(videoEl.getAttribute('src')).toBe('/projects/videos/showcase-01.mp4');
+    expect(videoEl.style.transform).toContain('rotate(-90deg)');
+    const initialSources = videoEl.querySelectorAll('source');
+    expect(initialSources).toHaveLength(1);
+    expect(initialSources[0].getAttribute('src')).toBe(
+      '/showcase-video/D1D9FA12-33F3-40D4-B30A-9155C79FEB08.mp4',
+    );
+    expect(initialSources[0].getAttribute('type')).toBe('video/mp4');
 
-    Object.defineProperty(videoEl, 'duration', { value: 90, configurable: true });
-    Object.defineProperty(videoEl, 'videoWidth', { value: 1920, configurable: true });
-    Object.defineProperty(videoEl, 'videoHeight', { value: 1080, configurable: true });
+    // Raw 1080x1920 rotated -90deg -> visual ratio flips to 16:9
+    Object.defineProperty(videoEl, 'duration', { value: 45, configurable: true });
+    Object.defineProperty(videoEl, 'videoWidth', { value: 1080, configurable: true });
+    Object.defineProperty(videoEl, 'videoHeight', { value: 1920, configurable: true });
     fireEvent.loadedMetadata(videoEl);
+    expect(videoEl.parentElement?.parentElement?.style.aspectRatio).toBe(String(1920 / 1080));
 
     const scrubber = within(dialog).getByRole('slider', { name: /Seek video timeline/i });
-    fireEvent.change(scrubber, { target: { value: '30' } });
-    expect(videoEl.currentTime).toBe(30);
+    fireEvent.change(scrubber, { target: { value: '15' } });
+    expect(videoEl.currentTime).toBe(15);
 
     const muteButton = within(dialog).getByRole('button', { name: /Mute audio/i });
     fireEvent.click(muteButton);
@@ -153,7 +175,7 @@ describe('SelectedWork Horizontal Auto-Play & VideoPlayerModal', () => {
     expect(videoEl.muted).toBe(false);
     expect(videoEl.volume).toBeCloseTo(0.4);
 
-    const stageContainer = videoEl.parentElement as HTMLElement & {
+    const stageContainer = videoEl.parentElement?.parentElement as HTMLElement & {
       requestFullscreen: () => Promise<void>;
     };
     const requestFullscreenMock = vi.fn().mockResolvedValue(undefined);
@@ -169,8 +191,12 @@ describe('SelectedWork Horizontal Auto-Play & VideoPlayerModal', () => {
     expect(pauseMock).toHaveBeenCalled();
     expect(within(dialog).getByText('Vertical Rhythm Study')).toBeInTheDocument();
     const nextVideoEl = dialog.querySelector('video') as HTMLVideoElement;
-    expect(nextVideoEl.getAttribute('src')).toBe('/projects/videos/showcase-05.mp4');
-    expect(nextVideoEl.parentElement?.style.aspectRatio).toBe(String(9 / 16));
+    const movSources = nextVideoEl.querySelectorAll('source');
+    expect(movSources).toHaveLength(2);
+    expect(movSources[0].getAttribute('src')).toBe('/showcase-video/IMG_2641.mov');
+    expect(movSources[0].getAttribute('type')).toBe('video/mp4');
+    expect(movSources[1].getAttribute('type')).toBe('video/quicktime');
+    expect(nextVideoEl.parentElement?.parentElement?.style.aspectRatio).toBe(String(9 / 16));
 
     fireEvent.click(within(dialog).getByRole('button', { name: /Close video player/i }));
     await waitFor(() => {

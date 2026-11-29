@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import type { AspectRatio, Project } from '../types/portfolio';
+import { getVideoSources } from '../utils/videoFormat';
 
 interface VideoPlayerModalProps {
   project: Project;
@@ -59,6 +60,7 @@ export function VideoPlayerModal({
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(true);
   const [hasError, setHasError] = useState(false);
+  const [frameLoaded, setFrameLoaded] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [bufferedPercent, setBufferedPercent] = useState(0);
@@ -121,6 +123,7 @@ export function VideoPlayerModal({
     setIsPlaying(false);
     setIsBuffering(true);
     setHasError(false);
+    setFrameLoaded(false);
     setCurrentTime(0);
     setDuration(0);
     setBufferedPercent(0);
@@ -482,54 +485,125 @@ export function VideoPlayerModal({
           isFullscreen ? 'h-full w-full border-0' : 'max-h-[68vh]'
         }`}
       >
-        <video
-          key={project.id}
-          ref={videoRef}
-          src={project.video}
-          poster={project.thumbnail}
-          playsInline
-          preload="metadata"
-          onClick={togglePlay}
-          onLoadedMetadata={(e) => {
-            const v = e.currentTarget;
-            if (v.videoWidth > 0 && v.videoHeight > 0) {
-              setMediaRatio(v.videoWidth / v.videoHeight);
-            }
-            if (Number.isFinite(v.duration)) {
-              setDuration(v.duration);
-            }
-            setIsBuffering(false);
-          }}
-          onCanPlay={() => setIsBuffering(false)}
-          onWaiting={() => setIsBuffering(true)}
-          onPlaying={() => {
-            setIsPlaying(true);
-            setIsBuffering(false);
-            scheduleHideControls();
-          }}
-          onPause={() => {
-            setIsPlaying(false);
-            setControlsVisible(true);
-          }}
-          onEnded={() => {
-            setIsPlaying(false);
-            setControlsVisible(true);
-          }}
-          onTimeUpdate={(e) => {
-            const v = e.currentTarget;
-            setCurrentTime(v.currentTime);
-            if (v.buffered.length > 0 && v.duration > 0) {
-              const bufferedEnd = v.buffered.end(v.buffered.length - 1);
-              setBufferedPercent(Math.min(100, (bufferedEnd / v.duration) * 100));
-            }
-          }}
-          onError={() => {
-            setHasError(true);
-            setIsBuffering(false);
-            setIsPlaying(false);
-          }}
-          className="h-full w-full cursor-pointer object-contain"
-        />
+        {(() => {
+          const sources = getVideoSources(project.video);
+          const rotation = project.displayRotation ?? 0;
+          const isQuarterTurn = Math.abs(rotation) === 90;
+
+          return (
+            <div
+              style={
+                isQuarterTurn
+                  ? {
+                      aspectRatio: String(mediaRatio),
+                      width: isFullscreen
+                        ? `min(100vw, calc(100vh * ${mediaRatio}))`
+                        : '100%',
+                      height: isFullscreen ? 'auto' : '100%',
+                      containerType: 'size',
+                    }
+                  : undefined
+              }
+              className={
+                isQuarterTurn
+                  ? 'relative flex max-h-full max-w-full items-center justify-center overflow-hidden'
+                  : 'relative flex h-full w-full items-center justify-center'
+              }
+            >
+              {isQuarterTurn && !frameLoaded && !hasError && project.thumbnail && (
+                <img
+                  src={project.thumbnail}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                />
+              )}
+              <video
+                key={project.id}
+                ref={videoRef}
+                poster={isQuarterTurn ? undefined : project.thumbnail}
+                playsInline
+                preload="metadata"
+                onClick={togglePlay}
+                onLoadedData={() => setFrameLoaded(true)}
+                onLoadedMetadata={(e) => {
+                  const v = e.currentTarget;
+                  if (v.videoWidth > 0 && v.videoHeight > 0) {
+                    const rawRatio = v.videoWidth / v.videoHeight;
+                    setMediaRatio(isQuarterTurn ? 1 / rawRatio : rawRatio);
+                  }
+                  if (Number.isFinite(v.duration)) {
+                    setDuration(v.duration);
+                  }
+                  setIsBuffering(false);
+                }}
+                onCanPlay={() => setIsBuffering(false)}
+                onWaiting={() => setIsBuffering(true)}
+                onPlaying={() => {
+                  setIsPlaying(true);
+                  setIsBuffering(false);
+                  scheduleHideControls();
+                }}
+                onPause={() => {
+                  setIsPlaying(false);
+                  setControlsVisible(true);
+                }}
+                onEnded={() => {
+                  setIsPlaying(false);
+                  setControlsVisible(true);
+                }}
+                onTimeUpdate={(e) => {
+                  const v = e.currentTarget;
+                  setCurrentTime(v.currentTime);
+                  if (v.buffered.length > 0 && v.duration > 0) {
+                    const bufferedEnd = v.buffered.end(v.buffered.length - 1);
+                    setBufferedPercent(Math.min(100, (bufferedEnd / v.duration) * 100));
+                  }
+                }}
+                onError={() => {
+                  setHasError(true);
+                  setIsBuffering(false);
+                  setIsPlaying(false);
+                }}
+                style={
+                  isQuarterTurn
+                    ? {
+                        width: '100cqh',
+                        height: '100cqw',
+                        transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+                      }
+                    : rotation !== 0
+                      ? { transform: `rotate(${rotation}deg)` }
+                      : undefined
+                }
+                className={
+                  isQuarterTurn
+                    ? `absolute top-1/2 left-1/2 cursor-pointer object-contain transition-opacity duration-200 ${
+                        frameLoaded ? 'opacity-100' : 'opacity-0'
+                      }`
+                    : 'h-full w-full cursor-pointer object-contain'
+                }
+              >
+                {sources.map((source, sourceIdx) => (
+                  <source
+                    key={`${source.src}-${source.type}`}
+                    src={source.src}
+                    type={source.type}
+                    onError={
+                      sourceIdx === sources.length - 1
+                        ? () => {
+                            setHasError(true);
+                            setIsBuffering(false);
+                            setIsPlaying(false);
+                          }
+                        : undefined
+                    }
+                  />
+                ))}
+              </video>
+            </div>
+          );
+        })()}
 
         {/* Loading / Buffering Overlay */}
         {isBuffering && !hasError && (
@@ -578,8 +652,8 @@ export function VideoPlayerModal({
               Video source could not be loaded.
             </p>
             <p className="mt-2 max-w-sm text-xs leading-relaxed text-[#8E8C86]">
-              Verify that <code className="text-[#C7BFB3]">{project.video}</code> exists as an MP4
-              file or try reloading the stream.
+              Verify that <code className="text-[#C7BFB3]">{project.video}</code> exists in a
+              browser-supported MP4 or MOV format or try reloading the stream.
             </p>
             <div className="mt-5 flex items-center gap-4">
               <button

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
 import type { Project } from '../types/portfolio';
+import { getVideoSources } from '../utils/videoFormat';
 
 interface ProjectGalleryProps {
   projects: Project[];
@@ -26,6 +27,7 @@ export function ProjectGallery({
   const [isMuted, setIsMuted] = useState(true);
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [playingStates, setPlayingStates] = useState<Record<string, boolean>>({});
+  const [loadedFrames, setLoadedFrames] = useState<Record<string, boolean>>({});
   const [progressById, setProgressById] = useState<Record<string, number>>({});
   const [videoErrors, setVideoErrors] = useState<Record<string, boolean>>({});
 
@@ -216,42 +218,105 @@ export function ProjectGallery({
               }`}
             >
               {/* Video Frame */}
-              <div className="relative aspect-video w-full overflow-hidden bg-[#050507]">
+              <div
+                style={
+                  Math.abs(project.displayRotation ?? 0) === 90
+                    ? { containerType: 'size' }
+                    : undefined
+                }
+                className="relative aspect-video w-full overflow-hidden bg-[#050507]"
+              >
                 {!hasError ? (
-                  <video
-                    ref={(el) => {
-                      videoRefs.current[idx] = el;
-                    }}
-                    src={project.video}
-                    poster={project.thumbnail}
-                    muted={isMuted}
-                    playsInline
-                    preload={Math.abs(idx - activeIndex) <= 1 ? 'auto' : 'metadata'}
-                    onClick={() => scrollToSlide(idx)}
-                    onPlay={() =>
-                      setPlayingStates((prev) => ({ ...prev, [project.id]: true }))
-                    }
-                    onPause={() =>
-                      setPlayingStates((prev) => ({ ...prev, [project.id]: false }))
-                    }
-                    onTimeUpdate={(e) => {
-                      const v = e.currentTarget;
-                      if (v.duration > 0) {
-                        const pct = Math.min(100, (v.currentTime / v.duration) * 100);
-                        setProgressById((prev) => ({ ...prev, [project.id]: pct }));
-                      }
-                    }}
-                    onEnded={() => {
-                      setPlayingStates((prev) => ({ ...prev, [project.id]: false }));
-                      if (autoAdvance && projects.length > 1 && idx === activeIndex) {
-                        scrollToSlide(idx + 1);
-                      }
-                    }}
-                    onError={() =>
-                      setVideoErrors((prev) => ({ ...prev, [project.id]: true }))
-                    }
-                    className="h-full w-full cursor-pointer object-cover"
-                  />
+                  (() => {
+                    const sources = getVideoSources(project.video);
+                    const rotation = project.displayRotation ?? 0;
+                    const isQuarterTurn = Math.abs(rotation) === 90;
+                    const frameLoaded = Boolean(loadedFrames[project.id]);
+
+                    return (
+                      <>
+                        {isQuarterTurn && !frameLoaded && project.thumbnail && (
+                          <img
+                            src={project.thumbnail}
+                            alt=""
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                          />
+                        )}
+                        <video
+                          key={project.video}
+                          ref={(el) => {
+                            videoRefs.current[idx] = el;
+                          }}
+                          poster={isQuarterTurn ? undefined : project.thumbnail}
+                          muted={isMuted}
+                          playsInline
+                          preload={Math.abs(idx - activeIndex) <= 1 ? 'auto' : 'metadata'}
+                          onClick={() => scrollToSlide(idx)}
+                          onLoadedData={() =>
+                            setLoadedFrames((prev) => ({ ...prev, [project.id]: true }))
+                          }
+                          onPlay={() =>
+                            setPlayingStates((prev) => ({ ...prev, [project.id]: true }))
+                          }
+                          onPause={() =>
+                            setPlayingStates((prev) => ({ ...prev, [project.id]: false }))
+                          }
+                          onTimeUpdate={(e) => {
+                            const v = e.currentTarget;
+                            if (v.duration > 0) {
+                              const pct = Math.min(100, (v.currentTime / v.duration) * 100);
+                              setProgressById((prev) => ({ ...prev, [project.id]: pct }));
+                            }
+                          }}
+                          onEnded={() => {
+                            setPlayingStates((prev) => ({ ...prev, [project.id]: false }));
+                            if (autoAdvance && projects.length > 1 && idx === activeIndex) {
+                              scrollToSlide(idx + 1);
+                            }
+                          }}
+                          onError={() =>
+                            setVideoErrors((prev) => ({ ...prev, [project.id]: true }))
+                          }
+                          style={
+                            isQuarterTurn
+                              ? {
+                                  width: '100cqh',
+                                  height: '100cqw',
+                                  transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+                                }
+                              : rotation !== 0
+                                ? { transform: `rotate(${rotation}deg)` }
+                                : undefined
+                          }
+                          className={
+                            isQuarterTurn
+                              ? `absolute top-1/2 left-1/2 cursor-pointer object-cover transition-opacity duration-200 ${
+                                  frameLoaded ? 'opacity-100' : 'opacity-0'
+                                }`
+                              : 'h-full w-full cursor-pointer object-cover'
+                          }
+                        >
+                          {sources.map((source, sourceIdx) => (
+                            <source
+                              key={`${source.src}-${source.type}`}
+                              src={source.src}
+                              type={source.type}
+                              onError={
+                                sourceIdx === sources.length - 1
+                                  ? () =>
+                                      setVideoErrors((prev) => ({
+                                        ...prev,
+                                        [project.id]: true,
+                                      }))
+                                  : undefined
+                              }
+                            />
+                          ))}
+                        </video>
+                      </>
+                    );
+                  })()
                 ) : (
                   <img
                     src={project.thumbnail}
