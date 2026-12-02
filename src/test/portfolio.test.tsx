@@ -70,6 +70,19 @@ describe('Portfolio Application', () => {
     expect(screen.getByText('HP World — Retail Launch Reel')).toBeInTheDocument();
     expect(screen.getByText('Slim Fly Gym — Brand Promo')).toBeInTheDocument();
     expect(screen.getByText('Ink Lore Tattoos — Studio Spotlight')).toBeInTheDocument();
+
+    // Footer omits Email, Instagram, WhatsApp, and Video Archive, and shows credit link
+    const footer = screen.getByRole('contentinfo');
+    expect(within(footer).queryByText('Email')).not.toBeInTheDocument();
+    expect(within(footer).queryByText('Instagram')).not.toBeInTheDocument();
+    expect(within(footer).queryByText('WhatsApp')).not.toBeInTheDocument();
+    expect(within(footer).queryByText('Video Archive')).not.toBeInTheDocument();
+
+    const creditLink = within(footer).getByRole('link', { name: 'Anish Rana' });
+    expect(creditLink).toHaveAttribute(
+      'href',
+      'https://www.linkedin.com/in/anish-rana-4790a8262',
+    );
   });
 
   it('toggles the mobile navigation menu and closes with Escape', async () => {
